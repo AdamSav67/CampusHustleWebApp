@@ -1,0 +1,115 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isUriUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('^[A-Za-z0-9._%+-]+@uri\\.edu$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function unchanged(fields) {
+      return request.resource.data.diff(resource.data).unchangedKeys().hasAll(fields);
+    }
+
+    match /users/{userId} {
+      allow read: if isUriUser();
+      allow create: if isUriUser()
+        && isOwner(userId)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.id == request.auth.uid
+        && request.resource.data.ratingAverage is number
+        && request.resource.data.ratingCount is int;
+
+      allow update: if isUriUser()
+        && isOwner(userId)
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.id == resource.data.id
+        && unchanged(['ratingAverage', 'ratingCount']);
+
+      allow delete: if false;
+    }
+
+    match /services/{serviceId} {
+      allow read: if isUriUser();
+
+      allow create: if isUriUser()
+        && request.resource.data.providerId == request.auth.uid
+        && request.resource.data.providerEmail == request.auth.token.email
+        && request.resource.data.title is string
+        && request.resource.data.description is string
+        && request.resource.data.category is string
+        && request.resource.data.price is number
+        && request.resource.data.price >= 0
+        && request.resource.data.isActive == true;
+
+      allow update: if isUriUser()
+        && resource.data.providerId == request.auth.uid
+        && request.resource.data.providerId == resource.data.providerId
+        && request.resource.data.providerEmail == resource.data.providerEmail;
+
+      allow delete: if isUriUser() && resource.data.providerId == request.auth.uid;
+    }
+
+    match /bookings/{bookingId} {
+      allow read: if isUriUser()
+        && (resource.data.requesterId == request.auth.uid || resource.data.providerId == request.auth.uid);
+
+      allow create: if isUriUser()
+        && request.resource.data.requesterId == request.auth.uid
+        && request.resource.data.providerId != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.serviceId is string;
+
+      allow update: if isUriUser()
+        && request.resource.data.serviceId == resource.data.serviceId
+        && request.resource.data.requesterId == resource.data.requesterId
+        && request.resource.data.providerId == resource.data.providerId
+        && (
+          (
+            request.auth.uid == resource.data.providerId
+            && resource.data.status == 'pending'
+            && request.resource.data.status in ['accepted', 'rejected']
+          )
+          || (
+            request.auth.uid == resource.data.providerId
+            && resource.data.status == 'accepted'
+            && request.resource.data.status == 'completed'
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if isUriUser();
+
+      allow create: if isUriUser()
+        && request.resource.data.reviewerId == request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && !exists(/databases/$(database)/documents/reviews/$(reviewId))
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.requesterId == request.auth.uid
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.providerId == request.resource.data.providerId
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.serviceId == request.resource.data.serviceId
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.status == 'completed';
+
+      allow update, delete: if false;
+    }
+
+    match /userCategoryClicks/{clickId} {
+      allow read: if isUriUser();
+      allow create, update: if isUriUser() && request.resource.data.userId == request.auth.uid;
+      allow delete: if false;
+    }
+  }
+}

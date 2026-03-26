@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+dist/
+build/
+.expo/
+.expo-shared/
+*.log
+.firebase/
+.env
+.env.local
+android/
+ios/
+coverage/

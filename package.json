@@ -1,0 +1,15 @@
+{
+  "name": "campus-hustle-mvp",
+  "private": true,
+  "workspaces": [
+    "mobile",
+    "functions"
+  ],
+  "scripts": {
+    "bootstrap": "npm install --workspaces",
+    "mobile:start": "npm --workspace mobile run start",
+    "mobile:typecheck": "npm --workspace mobile run typecheck",
+    "functions:build": "npm --workspace functions run build",
+    "functions:lint": "npm --workspace functions run lint"
+  }
+}
